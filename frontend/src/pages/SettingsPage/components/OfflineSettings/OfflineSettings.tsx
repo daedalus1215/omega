@@ -7,6 +7,7 @@ import {
   syncNow,
   type OfflineSummary,
 } from '../../../../offline/install-offline-support';
+import { ReloginDialog } from '../../../../offline/components/ReloginDialog';
 import { useSyncStatus } from '../../../../offline/sync-status';
 import { isTauri } from '../../../../tauri/api-config';
 import { openConnectionSettings } from '../../../../tauri/connection-settings';
@@ -39,10 +40,11 @@ const describeCoverage = ({ coverage }: OfflineSummary): string | null => {
  * settings. Android has no tray, so "Sync now" lives here too.
  */
 export const OfflineSettings: React.FC = () => {
-  const { pending, failed } = useSyncStatus();
+  const { pending, failed, sessionExpired } = useSyncStatus();
   const queryClient = useQueryClient();
   const [summary, setSummary] = useState<OfflineSummary>();
   const [isSyncing, setIsSyncing] = useState(false);
+  const [isReloginOpen, setIsReloginOpen] = useState(false);
 
   useEffect(() => {
     void getOfflineSummary().then(setSummary);
@@ -50,7 +52,7 @@ export const OfflineSettings: React.FC = () => {
 
   if (!isTauri()) return null;
 
-  const handleSyncNow = async () => {
+  const runSync = async () => {
     setIsSyncing(true);
     try {
       if (await syncNow()) {
@@ -60,6 +62,11 @@ export const OfflineSettings: React.FC = () => {
       setIsSyncing(false);
     }
   };
+
+  // syncNow() won't try with an expired session, so log in first; the
+  // dialog's onLoggedIn then runs the sync.
+  const handleSyncNow = () =>
+    sessionExpired ? setIsReloginOpen(true) : void runSync();
 
   const coverage = summary && describeCoverage(summary);
 
@@ -94,10 +101,14 @@ export const OfflineSettings: React.FC = () => {
         <Button
           variant="outlined"
           color="inherit"
-          disabled={pending === 0 || isSyncing}
-          onClick={() => void handleSyncNow()}
+          disabled={(pending === 0 && !sessionExpired) || isSyncing}
+          onClick={handleSyncNow}
         >
-          {isSyncing ? 'Syncing…' : 'Sync now'}
+          {isSyncing
+            ? 'Syncing…'
+            : sessionExpired
+              ? 'Log in to sync'
+              : 'Sync now'}
         </Button>
         <Button
           variant="outlined"
@@ -107,6 +118,11 @@ export const OfflineSettings: React.FC = () => {
           Connection settings
         </Button>
       </Stack>
+      <ReloginDialog
+        open={isReloginOpen}
+        onOpenChange={setIsReloginOpen}
+        onLoggedIn={() => void runSync()}
+      />
     </Box>
   );
 };

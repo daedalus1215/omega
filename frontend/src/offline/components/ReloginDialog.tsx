@@ -18,6 +18,8 @@ import { updateSyncStatus } from '../sync-status';
 type ReloginDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Runs once the new session is in place, e.g. to retry a sync. */
+  onLoggedIn?: () => void;
 };
 
 /**
@@ -28,6 +30,7 @@ type ReloginDialogProps = {
 export const ReloginDialog: FC<ReloginDialogProps> = ({
   open,
   onOpenChange,
+  onLoggedIn,
 }) => {
   const { user, login } = useAuth();
   const [password, setPassword] = useState('');
@@ -57,6 +60,7 @@ export const ReloginDialog: FC<ReloginDialogProps> = ({
     // The other tabs' "Log in to sync" flags clear the same way.
     postStatusPatch({ sessionExpired: false });
     onOpenChange(false);
+    onLoggedIn?.();
   };
 
   return (
